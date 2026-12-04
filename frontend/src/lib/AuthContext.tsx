@@ -4,8 +4,11 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, Business } from '@/lib/types';
 import { api } from '@/lib/api';
 import {
+  isFirebaseConfigured,
   signInWithGoogleWithFallback,
   getGoogleRedirectResult,
+  signInWithFirebaseEmail,
+  registerWithFirebaseEmail,
   signOutFirebase,
   FirebaseUserProfile,
 } from '@/lib/firebase';
@@ -125,18 +128,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const login = async (credentials: { email: string; password: string }) => {
-    const res = await api.login(credentials);
-    localStorage.setItem('bizradar_token', res.access_token);
-    setToken(res.access_token);
-    setUser(res.user);
+    try {
+      const res = await api.login(credentials);
+      localStorage.setItem('bizradar_token', res.access_token);
+      setToken(res.access_token);
+      setUser(res.user);
 
-    const bizList = await api.listBusinesses();
-    setBusinesses(bizList);
+      const bizList =
+        Array.isArray(res.businesses) && res.businesses.length > 0
+          ? res.businesses
+          : await api.listBusinesses();
+      setBusinesses(bizList);
 
-    if (bizList.length > 0) {
-      const activeBiz = (res.active_business_id && bizList.find((b: Business) => b.id === res.active_business_id)) || bizList[0];
-      localStorage.setItem('bizradar_active_business_id', activeBiz.id.toString());
-      setActiveBusiness(activeBiz);
+      if (bizList.length > 0) {
+        const activeBiz =
+          (res.active_business_id && bizList.find((b: Business) => b.id === res.active_business_id)) ||
+          bizList[0];
+        localStorage.setItem('bizradar_active_business_id', activeBiz.id.toString());
+        setActiveBusiness(activeBiz);
+      }
+    } catch (backendErr: any) {
+      // Fall back to Firebase Email/Password auth if user exists in Firebase
+      if (isFirebaseConfigured) {
+        try {
+          const fbRes = await signInWithFirebaseEmail(credentials.email, credentials.password);
+          await exchangeFirebaseSession(fbRes.user, fbRes.idToken);
+          return;
+        } catch {
+          // Preserve primary login error if Firebase email sign-in also fails
+        }
+      }
+      throw backendErr;
     }
   };
 
@@ -160,7 +182,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(res.access_token);
     setUser(res.user);
 
-    const bizList = await api.listBusinesses();
+    const bizList =
+      Array.isArray(res.businesses) && res.businesses.length > 0
+        ? res.businesses
+        : await api.listBusinesses();
     setBusinesses(bizList);
 
     if (bizList.length > 0) {
@@ -197,6 +222,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const register = async (payload: any) => {
+    if (isFirebaseConfigured && payload?.email && payload?.password) {
+      await registerWithFirebaseEmail(payload.email, payload.password, payload.full_name);
+    }
     const res = await api.register(payload);
     localStorage.setItem('bizradar_token', res.access_token);
     setToken(res.access_token);

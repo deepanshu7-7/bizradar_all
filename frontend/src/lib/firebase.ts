@@ -7,6 +7,7 @@ import {
   getRedirectResult,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  updateProfile,
   sendPasswordResetEmail,
   signOut,
   Auth,
@@ -114,39 +115,65 @@ function formatFirebaseAuthError(err: any): Error {
     return wrapped;
   }
   if (code === 'auth/unauthorized-domain') {
+    const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
     const wrapped = new Error(
-      'This domain is not authorized in Firebase Console (Authentication > Settings > Authorized domains).'
+      `Domain "${host}" is not authorized in Firebase Console (Authentication > Settings > Authorized domains). Add "${host}" there and try again.`
     ) as Error & { code?: string };
     wrapped.code = code;
     return wrapped;
   }
   if (code === 'auth/api-key-not-valid' || code === 'auth/invalid-api-key') {
     const wrapped = new Error(
-      'Invalid Firebase API Key. Please verify NEXT_PUBLIC_FIREBASE_API_KEY in frontend/.env.local.'
+      'Invalid Firebase API Key. Please verify NEXT_PUBLIC_FIREBASE_API_KEY in environment variables.'
     ) as Error & { code?: string };
     wrapped.code = code;
     return wrapped;
   }
-  if (code === 'auth/operation-not-allowed') {
+  if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation') {
     const wrapped = new Error(
-      'Google Sign-In is not enabled in Firebase Console (Authentication > Sign-in method > Google).'
+      'This sign-in provider is disabled in Firebase Console (Authentication > Sign-in method). Enable Google and Email/Password there.'
     ) as Error & { code?: string };
+    wrapped.code = code;
+    return wrapped;
+  }
+  if (code === 'auth/email-already-in-use') {
+    const wrapped = new Error('An account with this email already exists. Try signing in instead.') as Error & {
+      code?: string;
+    };
+    wrapped.code = code;
+    return wrapped;
+  }
+  if (code === 'auth/weak-password') {
+    const wrapped = new Error('Password must be at least 6 characters long.') as Error & { code?: string };
     wrapped.code = code;
     return wrapped;
   }
   return new Error(message || 'Firebase authentication failed.');
 }
 
+function assertFirebaseAuthReady(): Auth {
+  if (!isFirebaseConfigured) {
+    throw new Error(
+      'Firebase Authentication is not configured in this environment. Add NEXT_PUBLIC_FIREBASE_* variables in Vercel Project Settings (or frontend/.env.local) and redeploy.'
+    );
+  }
+  if (!auth) {
+    throw new Error('Firebase Authentication failed to initialize in the browser.');
+  }
+  return auth;
+}
+
 /**
  * Sign in with Google using Firebase Authentication popup.
  */
 export async function signInWithGooglePopup(): Promise<FirebaseSignInResult> {
-  if (!auth || !googleProvider) {
-    throw new Error('Firebase Authentication is not configured. Add your Firebase keys to frontend/.env.local.');
+  const fbAuth = assertFirebaseAuthReady();
+  if (!googleProvider) {
+    throw new Error('Google Sign-In provider is not initialized.');
   }
 
   try {
-    const credential = await signInWithPopup(auth, googleProvider);
+    const credential = await signInWithPopup(fbAuth, googleProvider);
     const idToken = await credential.user.getIdToken();
     return mapFirebaseUser(credential.user, idToken);
   } catch (err: any) {
@@ -158,12 +185,13 @@ export async function signInWithGooglePopup(): Promise<FirebaseSignInResult> {
  * Trigger a full-page redirect for Google Sign-In (popup-free fallback).
  */
 export async function signInWithGoogleRedirect(): Promise<'redirect-initiated'> {
-  if (!auth || !googleProvider) {
-    throw new Error('Firebase Authentication is not configured. Add your Firebase keys to frontend/.env.local.');
+  const fbAuth = assertFirebaseAuthReady();
+  if (!googleProvider) {
+    throw new Error('Google Sign-In provider is not initialized.');
   }
 
   try {
-    await signInWithRedirect(auth, googleProvider);
+    await signInWithRedirect(fbAuth, googleProvider);
     return 'redirect-initiated';
   } catch (err: any) {
     throw formatFirebaseAuthError(err);
@@ -232,20 +260,35 @@ export async function signInWithGoogleWithFallback(): Promise<{
  * Sign in with email & password via Firebase Auth.
  */
 export async function signInWithFirebaseEmail(email: string, pass: string): Promise<FirebaseSignInResult> {
-  if (!auth) throw new Error('Firebase Authentication is not initialized.');
-  const credential = await signInWithEmailAndPassword(auth, email, pass);
-  const idToken = await credential.user.getIdToken();
-  return mapFirebaseUser(credential.user, idToken);
+  const fbAuth = assertFirebaseAuthReady();
+  try {
+    const credential = await signInWithEmailAndPassword(fbAuth, email, pass);
+    const idToken = await credential.user.getIdToken();
+    return mapFirebaseUser(credential.user, idToken);
+  } catch (err: any) {
+    throw formatFirebaseAuthError(err);
+  }
 }
 
 /**
  * Register with email & password via Firebase Auth.
  */
-export async function registerWithFirebaseEmail(email: string, pass: string): Promise<FirebaseSignInResult> {
-  if (!auth) throw new Error('Firebase Authentication is not initialized.');
-  const credential = await createUserWithEmailAndPassword(auth, email, pass);
-  const idToken = await credential.user.getIdToken();
-  return mapFirebaseUser(credential.user, idToken);
+export async function registerWithFirebaseEmail(
+  email: string,
+  pass: string,
+  fullName?: string
+): Promise<FirebaseSignInResult> {
+  const fbAuth = assertFirebaseAuthReady();
+  try {
+    const credential = await createUserWithEmailAndPassword(fbAuth, email, pass);
+    if (fullName && fullName.trim()) {
+      await updateProfile(credential.user, { displayName: fullName.trim() }).catch(() => {});
+    }
+    const idToken = await credential.user.getIdToken();
+    return mapFirebaseUser(credential.user, idToken);
+  } catch (err: any) {
+    throw formatFirebaseAuthError(err);
+  }
 }
 
 /**
