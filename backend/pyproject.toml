@@ -1,0 +1,8 @@
+[project]
+name = "bizradar-backend"
+version = "1.0.0"
+description = "BizRadar FastAPI multi-tenant backend"
+requires-python = ">=3.11"
+
+[tool.vercel]
+entrypoint = "main:app"
