@@ -1,0 +1,40 @@
+# Environment variables and secrets
+.env
+.env.local
+.env.*.local
+*.env
+!.env.example
+
+# Dependencies
+node_modules/
+pybase/
+venv/
+.venv/
+
+# Build & platform artifacts
+.next/
+.vercel/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Archives & local databases
+*.zip
+*.tar.gz
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.log
+
+# OS & IDE metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
