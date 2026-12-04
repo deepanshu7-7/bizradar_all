@@ -158,19 +158,14 @@ Secrets (`.env`, `.env.local`), dependencies (`node_modules/`), and local databa
    ```
    *(Or open `D:\PROJECTS\bizradar\bizradar_all` in **GitHub Desktop** and publish as a **Private repository**.)*
 
-### B. Deploy Backend on Vercel (Root Directory: `backend`)
-1. Import the private GitHub repository in **Vercel** and set **Root Directory** to `backend`.
-2. Add Environment Variables:
-   - `DATABASE_URL`: Your PostgreSQL URL (e.g., from Neon, Supabase, or Vercel Postgres — recommended for persistent storage in production).
-   - `SECRET_KEY`: A long random secret string for JWT signing.
-   - `FIREBASE_PROJECT_ID`: `bizradar-saas`
-   - `BACKEND_CORS_ORIGINS`: `https://<your-frontend-domain>.vercel.app,http://localhost:3000`
-3. Deploy and copy your backend URL (e.g., `https://bizradar-api.vercel.app`).
+### B. Unified Single-Click Deployment on Vercel (Frontend + Backend Together)
+Root [vercel.json](vercel.json) configures **Vercel Services** so both `frontend` (Next.js) and `backend` (FastAPI) deploy together on one domain (`/api/*` → FastAPI, `/*` → Next.js):
 
-### C. Deploy Frontend on Vercel (Root Directory: `frontend`)
-1. Import the same private GitHub repository as a second project in **Vercel** and set **Root Directory** to `frontend`.
+1. In **Vercel → Add New → Project**, import `deepanshu7-7/bizradar_all` keeping **Root Directory** as `./` and **Application Preset** as `Services`.
 2. Add Environment Variables:
-   - `NEXT_PUBLIC_API_URL`: `https://<your-backend-domain>/api/v1` *(or set `BACKEND_URL=https://<your-backend-domain>` to proxy via Next.js rewrites)*
-   - `NEXT_PUBLIC_SITE_URL`: `https://<your-frontend-domain>`
+   - `SECRET_KEY`: A strong random JWT signing secret
+   - `FIREBASE_PROJECT_ID`: `bizradar-saas`
+   - `DATABASE_URL` *(recommended for persistent production data)*: PostgreSQL URL from Neon / Supabase / Vercel Postgres *(if omitted, uses temporary `/tmp/bizradar.db` demo storage)*
    - `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`, `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`, `NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID`
-3. Deploy, then add `<your-frontend-domain>` to **Firebase Console → Authentication → Settings → Authorized domains** so Google Sign-In works live.
+3. Click **Deploy**.
+4. Once live, add `<your-app>.vercel.app` in **Firebase Console → Authentication → Settings → Authorized domains** so Google Sign-In works on your live site.

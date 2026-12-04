@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 import threading
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.api.v1.api import api_router
 from app.db.session import SessionLocal
@@ -21,6 +22,10 @@ def ensure_db_initialized() -> None:
         db = SessionLocal()
         try:
             init_db(db)
+            _db_initialized = True
+        except IntegrityError:
+            # Safe fallback if another serverless worker seeded simultaneously
+            db.rollback()
             _db_initialized = True
         finally:
             db.close()
